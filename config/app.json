@@ -1,6 +1,11 @@
 {
-  "appName": "Web App",
-  "packageName": "com.example.webapp",
+  "appName": "Ted mapping",
+  "packageName": "com.web2apk.tedmapping0am5",
   "orientation": "auto",
-  "permissions": ["internet", "network_state"]
+  "permissions": [
+    "notification",
+    "file_manager",
+    "wifi_state",
+    "wake_lock"
+  ]
 }

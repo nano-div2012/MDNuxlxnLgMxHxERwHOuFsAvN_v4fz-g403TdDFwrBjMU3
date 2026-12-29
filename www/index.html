@@ -1,11 +1,88 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-    <meta http-equiv="Refresh" content="0; url='https://example.com/'" />
-    <script>window.location.replace("https://example.com/");</script>
-</head>
-<body style="margin:0;padding:0;background-color:#ffffff;display:flex;justify-content:center;align-items:center;height:100vh;font-family:sans-serif;">
-    Redirecting...
-</body>
-</html>
+data class MapperConfig(
+    val sensX: Float = 1.0f,
+    val sensY: Float = 1.0f,
+    val targetFps: Int = 60,
+    val fpsLockEnabled: Boolean = true,
+    val invertY: Boolean = false
+)
+class MouseAimEngine(private var config: MapperConfig) {
+    private var accumulatorX = 0f
+    private var accumulatorY = 0f
+
+    fun updateConfig(newConfig: MapperConfig) {
+        config = newConfig
+    }
+
+    /**
+     * @param rawDx delta X mentah dari event mouse/HID
+     * @param rawDy delta Y mentah dari event mouse/HID
+     * @param actualFps FPS terukur saat ini (mis. 45, 60, 120)
+     * @return Pair(touchDx, touchDy) siap dikirim ke touch injector
+     */
+    fun computeTouchDelta(
+        rawDx: Float,
+        rawDy: Float,
+        actualFps: Int
+    ): Pair<Float, Float> {
+        val safeFps = actualFps.coerceAtLeast(15)
+        val fpsScale = if (config.fpsLockEnabled) {
+            config.targetFps.toFloat() / safeFps.toFloat()
+        } else {
+            1f
+        }
+
+        val dirY = if (config.invertY) -1f else 1f
+
+        val scaledDx = rawDx * config.sensX * fpsScale
+        val scaledDy = rawDy * config.sensY * fpsScale * dirY
+
+        // Akumulasi sub-pixel agar gerakan lambat tetap halus
+        accumulatorX += scaledDx
+        accumulatorY += scaledDy
+
+        val outX = accumulatorX
+        val outY = accumulatorY
+
+        accumulatorX -= outX.toInt()
+        accumulatorY -= outY.toInt()
+
+        return outX to outY
+    }
+}
+@Composable
+fun MapperOverlayPanel(
+    config: MapperConfig,
+    currentFps: Int,
+    onConfigChange: (MapperConfig) -> Unit
+) {
+    Column(modifier = Modifier.padding(12.dp)) {
+        Text("FPS Terdeteksi: $currentFps | Target: ${config.targetFps}")
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("FPS Lock")
+            Switch(
+                checked = config.fpsLockEnabled,
+                onCheckedChange = { onConfigChange(config.copy(fpsLockEnabled = it)) }
+            )
+        }
+
+        Text("Sensitivitas X: ${"%.2f".format(config.sensX)}")
+        Slider(
+            value = config.sensX,
+            onValueChange = { onConfigChange(config.copy(sensX = it)) },
+            valueRange = 0.1f..5.0f
+        )
+
+        Text("Sensitivitas Y: ${"%.2f".format(config.sensY)}")
+        Slider(
+            value = config.sensY,
+            onValueChange = { onConfigChange(config.copy(sensY = it)) },
+            valueRange = 0.1f..5.0f
+        )
+    }
+}
+interface TouchInjector {
+    fun beginAimTouch(anchorX: Float, anchorY: Float)
+    fun moveAimTouch(deltaX: Float, deltaY: Float)
+    fun endAimTouch()
+}
